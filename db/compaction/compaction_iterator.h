@@ -259,7 +259,16 @@ class CompactionIterator {
   // Getters
   const Slice& key() const { return key_; }
   const Slice& value() const { return value_; }
-  uint64_t GetTitanBlobRawSize() const { return titan_blob_raw_size_; }
+  uint64_t GetTitanBlobRawSize() const {
+    // Only these two paths forward the original Titan index with input_ still
+    // positioned on it. Merge and deletion processing can advance input_.
+    const auto context = validity_info_.GetContext();
+    if ((context != kNewUserKey && context != kCurrentKeyUncommitted) ||
+        ikey_.type != kTypeTitanBlobIndex) {
+      return UINT64_MAX;
+    }
+    return input_.GetTitanBlobRawSize();
+  }
   const Status& status() const { return status_; }
   const ParsedInternalKey& ikey() const { return ikey_; }
   inline bool Valid() const { return validity_info_.IsValid(); }
@@ -434,7 +443,6 @@ class CompactionIterator {
   // Points to the value in the underlying iterator that corresponds to the
   // current output.
   Slice value_;
-  uint64_t titan_blob_raw_size_ = UINT64_MAX;
   // The status is OK unless compaction iterator encounters a merge operand
   // while not having a merge operator defined.
   Status status_;
