@@ -6,9 +6,46 @@
 #include "test_util/testharness.h"
 
 #ifdef ROCKSDB_LIB_IO_POSIX
+#if defined(ROCKSDB_IOURING_PRESENT)
+#include <fcntl.h>
+#endif
+
 #include "env/io_posix.h"
 
 namespace ROCKSDB_NAMESPACE {
+
+#if defined(ROCKSDB_IOURING_PRESENT)
+TEST(IOUringTest, DeleteClosesRing) {
+  struct io_uring* ring = CreateIOUring();
+  if (ring == nullptr) {
+    ROCKSDB_GTEST_SKIP("io_uring unavailable");
+    return;
+  }
+  const int fd = ring->ring_fd;
+  DeleteIOUring(ring);
+  const int result = fcntl(fd, F_GETFD);
+  const int error = errno;
+  ASSERT_EQ(-1, result);
+  ASSERT_EQ(EBADF, error);
+}
+
+TEST(IOUringTest, CompletionPreservesFileError) {
+  struct io_uring_cqe cqe = {};
+  cqe.res = -ENOENT;
+  char scratch[1];
+  FSReadRequest req;
+  req.scratch = scratch;
+  size_t finished_len = 0;
+  size_t bytes_read = 0;
+  bool read_again = true;
+  UpdateResult(&cqe, "missing.sst", sizeof(scratch), sizeof(scratch),
+               /*async_read=*/false, /*use_direct_io=*/false, 1, finished_len,
+               &req, bytes_read, read_again);
+  ASSERT_TRUE(req.status.IsPathNotFound()) << req.status.ToString();
+  ASSERT_TRUE(req.result.empty());
+  ASSERT_FALSE(read_again);
+}
+#endif  // ROCKSDB_IOURING_PRESENT
 
 #ifdef OS_LINUX
 class LogicalBlockSizeCacheTest : public testing::Test {};
