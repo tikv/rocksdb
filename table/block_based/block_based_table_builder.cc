@@ -1999,6 +1999,22 @@ Status BlockBasedTableBuilder::Finish() {
     }
   }
 
+  // The raw sizes may be much larger than the index. Keep them out of the
+  // tail prefetched on normal table opens. Only compaction needs the payload.
+  MetaIndexBuilder meta_index_builder;
+  if (ok()) {
+    for (auto& collector : r->table_properties_collectors) {
+      auto sizes = collector->FinishTitanBlobRawSizes();
+      if (sizes.empty()) continue;
+      BlockHandle handle;
+      WriteMaybeCompressedBlock(sizes, kNoCompression, &handle,
+                                BlockType::kTitanBlobRawSizes);
+      if (ok()) {
+        meta_index_builder.Add(kTitanBlobRawSizesBlockName, handle);
+      }
+      break;
+    }
+  }
   r->props.tail_start_offset = r->offset;
 
   // Write meta blocks, metaindex block and footer in the following order.
@@ -2010,7 +2026,6 @@ Status BlockBasedTableBuilder::Finish() {
   //    6. [metaindex block]
   //    7. Footer
   BlockHandle metaindex_block_handle, index_block_handle;
-  MetaIndexBuilder meta_index_builder;
   WriteFilterBlock(&meta_index_builder);
   WriteIndexBlock(&meta_index_builder, &index_block_handle);
   WriteCompressionDictBlock(&meta_index_builder);

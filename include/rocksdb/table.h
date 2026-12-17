@@ -897,8 +897,8 @@ class TableFactory : public Customizable {
   // to the returned iterator; arena allocation follows
   // TableReader::NewIterator.
   virtual InternalIteratorBase<Slice>* WrapCompactionIterator(
-      InternalIteratorBase<Slice>* input, const InternalKeyComparator&,
-      std::shared_ptr<const TableProperties>, Arena*) const {
+      InternalIteratorBase<Slice>* input, const TableReader&,
+      const ReadOptions&, Arena*) const {
     return input;
   }
 

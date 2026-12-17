@@ -122,6 +122,10 @@ class TablePropertiesCollector {
     return AddUserKey(key, value, type, seq, file_size);
   }
 
+  // Called before the SST tail is written. Only Titan supplies this optional
+  // block. Keep its bytes separate from the properties retained by readers.
+  virtual std::string FinishTitanBlobRawSizes() { return {}; }
+
   // Called after each new block is cut
   virtual void BlockAdd(uint64_t /* block_uncomp_bytes */,
                         uint64_t /* block_compressed_bytes_fast */,

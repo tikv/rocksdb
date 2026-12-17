@@ -259,7 +259,7 @@ InternalIterator* TableCache::NewIterator(
           file_options.compaction_readahead_size, allow_unprepared_value);
       if (for_compaction) {
         result = ioptions_.table_factory->WrapCompactionIterator(
-            result, icomparator, table_reader->GetTableProperties(), arena);
+            result, *table_reader, options, arena);
       }
     }
     if (handle != nullptr) {
