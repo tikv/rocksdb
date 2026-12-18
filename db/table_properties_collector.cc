@@ -42,6 +42,17 @@ Status UserKeyTablePropertiesCollector::InternalAdd(const Slice& key,
                                 ikey.sequence, file_size);
 }
 
+Status UserKeyTablePropertiesCollector::InternalAddWithTitanBlobRawSize(
+    const Slice& key, const Slice& value, uint64_t file_size,
+    uint64_t raw_size) {
+  ParsedInternalKey ikey;
+  Status s = ParseInternalKey(key, &ikey, false /* log_err_key */);
+  if (!s.ok()) return s;
+  return collector_->AddUserKeyWithTitanBlobRawSize(
+      ikey.user_key, value, GetEntryType(ikey.type), ikey.sequence, file_size,
+      raw_size);
+}
+
 void UserKeyTablePropertiesCollector::BlockAdd(
     uint64_t block_uncomp_bytes, uint64_t block_compressed_bytes_fast,
     uint64_t block_compressed_bytes_slow) {

@@ -1030,6 +1030,10 @@ class LevelIterator final : public InternalIterator {
     return file_iter_.key();
   }
 
+  uint64_t GetTitanBlobRawSize() const override {
+    return to_return_sentinel_ ? UINT64_MAX : file_iter_.GetTitanBlobRawSize();
+  }
+
   Slice value() const override {
     assert(Valid());
     assert(!to_return_sentinel_);

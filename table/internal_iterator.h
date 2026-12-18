@@ -127,6 +127,10 @@ class InternalIteratorBase : public Cleanable {
   // REQUIRES: PrepareValue() has been called if needed (see PrepareValue()).
   virtual TValue value() const = 0;
 
+  // Optional Titan metadata for the current entry, never part of its encoding.
+  // UINT64_MAX means absent/unknown. Adapters must preserve it with the entry.
+  virtual uint64_t GetTitanBlobRawSize() const { return UINT64_MAX; }
+
   // If an error has occurred, return it.  Else return an ok status.
   // If non-blocking IO is requested and this operation cannot be
   // satisfied without doing some IO, then this returns Status::Incomplete().

@@ -58,6 +58,8 @@ class BlockBasedTableBuilder : public TableBuilder {
   //           comparator.
   // REQUIRES: Finish(), Abandon() have not been called
   void Add(const Slice& key, const Slice& value) override;
+  void AddWithTitanBlobRawSize(const Slice& key, const Slice& value,
+                               uint64_t raw_size) override;
 
   // Return non-ok iff some error has been detected.
   Status status() const override;
@@ -111,6 +113,8 @@ class BlockBasedTableBuilder : public TableBuilder {
       uint64_t oldest_ancestor_time) override;
 
  private:
+  void AddImpl(const Slice& key, const Slice& value,
+               const uint64_t* titan_blob_raw_size);
   bool ok() const { return status().ok(); }
 
   // Transition state from buffered to unbuffered. See `Rep::State` API comment

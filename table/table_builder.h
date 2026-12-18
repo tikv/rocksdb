@@ -173,6 +173,11 @@ class TableBuilder {
   // REQUIRES: key is after any previously added key according to comparator.
   // REQUIRES: Finish(), Abandon() have not been called
   virtual void Add(const Slice& key, const Slice& value) = 0;
+  // Metadata follows compaction output without changing the persisted value.
+  virtual void AddWithTitanBlobRawSize(const Slice& key, const Slice& value,
+                                       uint64_t /*raw_size*/) {
+    Add(key, value);
+  }
 
   // Return non-ok iff some error has been detected.
   virtual Status status() const = 0;

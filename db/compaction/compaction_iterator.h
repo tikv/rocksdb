@@ -57,6 +57,10 @@ class SequenceIterWrapper : public InternalIterator {
     }
   }
   Slice key() const override { return inner_iter_->key(); }
+  uint64_t GetTitanBlobRawSize() const override {
+    return inner_iter_->GetTitanBlobRawSize();
+  }
+
   Slice value() const override { return inner_iter_->value(); }
 
   // Unused InternalIterator methods
@@ -255,6 +259,16 @@ class CompactionIterator {
   // Getters
   const Slice& key() const { return key_; }
   const Slice& value() const { return value_; }
+  uint64_t GetTitanBlobRawSize() const {
+    // Only these two paths forward the original Titan index with input_ still
+    // positioned on it. Merge and deletion processing can advance input_.
+    const auto context = validity_info_.GetContext();
+    if ((context != kNewUserKey && context != kCurrentKeyUncommitted) ||
+        ikey_.type != kTypeTitanBlobIndex) {
+      return UINT64_MAX;
+    }
+    return input_.GetTitanBlobRawSize();
+  }
   const Status& status() const { return status_; }
   const ParsedInternalKey& ikey() const { return ikey_; }
   inline bool Valid() const { return validity_info_.IsValid(); }

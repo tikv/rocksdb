@@ -670,6 +670,13 @@ Status BlockBasedTable::Open(
     return s;
   }
 
+  // Retain just the address while the metaindex is already in memory.
+  s = FindOptionalMetaBlock(metaindex_iter.get(), kTitanBlobRawSizesBlockName,
+                            &rep->titan_blob_raw_sizes);
+  if (!s.ok()) {
+    return s;
+  }
+
   // Populates table_properties and some fields that depend on it,
   // such as index_type.
   s = new_table->ReadPropertiesBlock(ro, prefetch_buffer.get(),
@@ -1229,6 +1236,30 @@ void BlockBasedTable::SetupForCompaction() {}
 std::shared_ptr<const TableProperties> BlockBasedTable::GetTableProperties()
     const {
   return rep_->table_properties;
+}
+
+bool BlockBasedTable::HasTitanBlobRawSizes() const {
+  return !rep_->titan_blob_raw_sizes.IsNull();
+}
+
+Status BlockBasedTable::ReadTitanBlobRawSizes(const ReadOptions& ro,
+                                              BlockContents* out) const {
+  const auto& handle = rep_->titan_blob_raw_sizes;
+  if (handle.IsNull()) {
+    return Status::NotFound();
+  }
+  const auto limit = rep_->footer.metaindex_handle().offset();
+  if (handle.offset() > limit || limit - handle.offset() < kBlockTrailerSize ||
+      handle.size() > limit - handle.offset() - kBlockTrailerSize) {
+    return Status::Corruption("Invalid Titan raw size block handle");
+  }
+  TEST_SYNC_POINT("BlockBasedTable::ReadTitanBlobRawSizes");
+  return BlockFetcher(
+             rep_->file.get(), nullptr, rep_->footer, ro, handle, out,
+             rep_->ioptions, false /* decompress */,
+             false /* maybe_compressed */, BlockType::kTitanBlobRawSizes,
+             UncompressionDict::GetEmptyDict(), PersistentCacheOptions::kEmpty)
+      .ReadBlockContents();
 }
 
 size_t BlockBasedTable::ApproximateMemoryUsage() const {
@@ -2562,6 +2593,10 @@ BlockType BlockBasedTable::GetBlockTypeForMetaBlockByName(
 
   if (meta_block_name == kIndexBlockName) {
     return BlockType::kIndex;
+  }
+
+  if (meta_block_name == kTitanBlobRawSizesBlockName) {
+    return BlockType::kTitanBlobRawSizes;
   }
 
   if (meta_block_name.starts_with(kObsoleteFilterBlockPrefix)) {

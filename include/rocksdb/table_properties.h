@@ -112,6 +112,20 @@ class TablePropertiesCollector {
     return Add(key, value);
   }
 
+  // Optional original value length for this exact Titan BlobIndex. The hint
+  // travels in memory alongside key/value; the index encoding stays unchanged.
+  // UINT64_MAX means unknown and zero is a known empty value. Unaware
+  // collectors retain their existing behavior through AddUserKey().
+  virtual Status AddUserKeyWithTitanBlobRawSize(
+      const Slice& key, const Slice& value, EntryType type, SequenceNumber seq,
+      uint64_t file_size, uint64_t /*raw_size*/) {
+    return AddUserKey(key, value, type, seq, file_size);
+  }
+
+  // Called before the SST tail is written. Only Titan supplies this optional
+  // block. Keep its bytes separate from the properties retained by readers.
+  virtual std::string FinishTitanBlobRawSizes() { return {}; }
+
   // Called after each new block is cut
   virtual void BlockAdd(uint64_t /* block_uncomp_bytes */,
                         uint64_t /* block_compressed_bytes_fast */,

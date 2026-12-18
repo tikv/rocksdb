@@ -257,6 +257,10 @@ InternalIterator* TableCache::NewIterator(
       result = table_reader->NewIterator(
           options, prefix_extractor.get(), arena, skip_filters, caller,
           file_options.compaction_readahead_size, allow_unprepared_value);
+      if (for_compaction) {
+        result = ioptions_.table_factory->WrapCompactionIterator(
+            result, *table_reader, options, arena);
+      }
     }
     if (handle != nullptr) {
       cache_.RegisterReleaseAsCleanup(handle, *result);
