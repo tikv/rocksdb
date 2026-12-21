@@ -141,7 +141,7 @@ class ClippingIterator : public InternalIterator {
     return iter_->user_key();
   }
 
-  uint64_t GetTitanBlobRawSize() const override {
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
     return iter_->GetTitanBlobRawSize();
   }
 

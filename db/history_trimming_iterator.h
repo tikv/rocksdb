@@ -74,7 +74,7 @@ class HistoryTrimmingIterator : public InternalIterator {
 
   Slice key() const override { return input_->key(); }
 
-  uint64_t GetTitanBlobRawSize() const override {
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
     return input_->GetTitanBlobRawSize();
   }
 

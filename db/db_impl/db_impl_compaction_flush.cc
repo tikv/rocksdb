@@ -2193,6 +2193,8 @@ Status DBImpl::RunManualCompaction(
         bg_cv_.SignalAll();
         continue;
       }
+      compaction->titan_manual_backfill =
+          compact_range_options.titan_manual_backfill && begin && end;
       ca = new CompactionArg;
       ca->db = this;
       ca->prepicked_compaction = new PrepickedCompaction;

@@ -2025,6 +2025,10 @@ struct CompactRangeOptions {
   // for the bottom level. This is used in manual compact for SST ingestion
   // scenario.
   bool check_range_overlap_on_bottom_level = false;
+
+  // Allow Titan's manual backfill policy for this operator request.
+  // Background maintenance can also call CompactRange and leaves this off.
+  bool titan_manual_backfill = false;
 };
 
 // IngestExternalFileOptions is used by IngestExternalFile()

@@ -143,7 +143,7 @@ class LoggingForwardVectorIterator : public VectorIterator {
     return VectorIterator::value();
   }
 
-  uint64_t GetTitanBlobRawSize() const override {
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
     ++raw_size_lookups;
     return value().size();
   }
@@ -404,8 +404,9 @@ TEST_P(CompactionIteratorTest, LookupTitanSizeOnlyForRetainedIndexes) {
   InitIterators({test::KeyStr("a", 5, kTypeTitanBlobIndex),
                  test::KeyStr("a", 4, kTypeTitanBlobIndex),
                  test::KeyStr("a", 3, kTypeTitanBlobIndex),
-                 test::KeyStr("b", 2, kTypeTitanBlobIndex)},
-                {"first", "second", "old", "deleted"},
+                 test::KeyStr("b", 2, kTypeTitanBlobIndex),
+                 test::KeyStr("d", 1, kTypeValue)},
+                {"first", "second", "old", "deleted", "inline"},
                 {test::KeyStr("b", 3, kTypeRangeDeletion)}, {"c"}, 5, 4);
   c_iter_->SeekToFirst();
   ASSERT_TRUE(c_iter_->Valid());
@@ -414,6 +415,9 @@ TEST_P(CompactionIteratorTest, LookupTitanSizeOnlyForRetainedIndexes) {
   c_iter_->Next();
   ASSERT_TRUE(c_iter_->Valid());
   ASSERT_EQ(6U, c_iter_->GetTitanBlobRawSize());
+  c_iter_->Next();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_FALSE(c_iter_->GetTitanBlobRawSize());
   c_iter_->Next();
   ASSERT_OK(c_iter_->status());
   ASSERT_FALSE(c_iter_->Valid());

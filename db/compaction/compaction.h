@@ -254,6 +254,8 @@ class Compaction {
   // Was this compaction triggered manually by the client?
   bool is_manual_compaction() const { return is_manual_compaction_; }
 
+  bool titan_manual_backfill = false;
+
   std::string trim_ts() const { return trim_ts_; }
 
   // Used when allow_trivial_move option is set in

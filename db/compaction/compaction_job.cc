@@ -1957,6 +1957,8 @@ Status CompactionJob::OpenCompactionOutputFile(SubcompactionState* sub_compact,
       0 /* oldest_key_time */, current_time, db_id_, db_session_id_,
       sub_compact->compaction->max_output_file_size(), file_number);
 
+  tboptions.titan_manual_backfill =
+      sub_compact->compaction->titan_manual_backfill;
   outputs.NewBuilder(tboptions);
 
   LogFlush(db_options_.info_log);

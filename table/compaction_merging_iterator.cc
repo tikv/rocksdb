@@ -73,10 +73,10 @@ class CompactionMergingIterator : public InternalIterator {
     return current_->key();
   }
 
-  uint64_t GetTitanBlobRawSize() const override {
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
     return current_->type == HeapItem::ITERATOR
                ? current_->iter.GetTitanBlobRawSize()
-               : UINT64_MAX;
+               : std::nullopt;
   }
 
   Slice value() const override {
