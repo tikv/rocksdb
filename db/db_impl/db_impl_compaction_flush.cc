@@ -2193,8 +2193,12 @@ Status DBImpl::RunManualCompaction(
         bg_cv_.SignalAll();
         continue;
       }
+      // CompactRangeInternal requests a nonzero same-level rewrite only for
+      // the final bottommost pass. Keep extra blob reads off the path that
+      // drains L0, where overlapping files can greatly expand the input range.
       compaction->titan_manual_backfill =
-          compact_range_options.titan_manual_backfill && begin && end;
+          compact_range_options.titan_manual_backfill && begin && end &&
+          input_level > 0 && input_level == output_level;
       ca = new CompactionArg;
       ca->db = this;
       ca->prepicked_compaction = new PrepickedCompaction;

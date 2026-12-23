@@ -155,6 +155,8 @@ struct TableBuilderOptions {
   // in the table options of the ioptions.table_factory
   bool skip_filters = false;
   const uint64_t cur_file_num;
+  // First input level of the compaction, or -1 for other builds (e.g. flush).
+  int compaction_input_level = -1;
   bool titan_manual_backfill = false;
 };
 

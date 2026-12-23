@@ -7987,6 +7987,40 @@ TEST_F(DBCompactionTest, SingleLevelUniveresal) {
   ASSERT_EQ(NumTableFilesAtLevel(0), 1);
 }
 
+TEST_F(DBCompactionTest, TitanManualBackfillOnlyOnBottommostRewrite) {
+  Options options = CurrentOptions();
+  options.disable_auto_compactions = true;
+  options.level_compaction_dynamic_level_bytes = true;
+  options.num_levels = 7;
+  DestroyAndReopen(options);
+
+  ASSERT_OK(Put("a", "a"));
+  ASSERT_OK(Put("z", "z"));
+  ASSERT_OK(Flush());
+  ASSERT_OK(db_->CompactRange(CompactRangeOptions(), nullptr, nullptr));
+  ASSERT_OK(Put("m", "m"));
+  ASSERT_OK(Flush());
+  ASSERT_EQ("1,0,0,0,0,0,1", FilesPerLevel(0));
+
+  using Pass = std::tuple<int, int, bool>;
+  std::vector<Pass> passes;
+  auto* sync = SyncPoint::GetInstance();
+  sync->SetCallBack("CompactionJob::ProcessKeyValueCompaction()::Processing",
+                    [&](void* arg) {
+                      const auto* c = static_cast<Compaction*>(arg);
+                      passes.emplace_back(c->start_level(), c->output_level(),
+                                          c->titan_manual_backfill);
+                    });
+  sync->EnableProcessing();
+  CompactRangeOptions repair;
+  repair.titan_manual_backfill = true;
+  repair.bottommost_level_compaction = BottommostLevelCompaction::kForce;
+  const Slice begin("m"), end("n");
+  ASSERT_OK(db_->CompactRange(repair, &begin, &end));
+  sync->DisableProcessing();
+  ASSERT_EQ((std::vector<Pass>{{0, 6, false}, {6, 6, true}}), passes);
+}
+
 TEST_F(DBCompactionTest, SingleOverlappingNonL0BottommostManualCompaction) {
   // Tests that manual compact will rewrite bottommost level
   // when there is only a single non-L0 level that overlaps with
