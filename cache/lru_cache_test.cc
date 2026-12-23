@@ -57,10 +57,55 @@ class LRUCacheTest : public testing::Test {
   }
 
   void Insert(const std::string& key,
-              Cache::Priority priority = Cache::Priority::LOW) {
+              Cache::Priority priority = Cache::Priority::LOW,
+              size_t charge = 1) {
     EXPECT_OK(cache_->Insert(key, 0 /*hash*/, nullptr /*value*/,
-                             &kNoopCacheItemHelper, 1 /*charge*/,
-                             nullptr /*handle*/, priority));
+                             &kNoopCacheItemHelper, charge, nullptr /*handle*/,
+                             priority));
+  }
+
+  LRUHandle* InsertPinned(const std::string& key,
+                          Cache::Priority priority = Cache::Priority::LOW,
+                          size_t charge = 1) {
+    LRUHandle* handle = nullptr;
+    EXPECT_OK(cache_->Insert(key, 0 /*hash*/, nullptr /*value*/,
+                             &kNoopCacheItemHelper, charge, &handle, priority));
+    return handle;
+  }
+
+  void Release(LRUHandle* handle, bool erase_if_last_ref = false) {
+    cache_->Release(handle, true /*useful*/, erase_if_last_ref);
+  }
+
+  void SetCapacity(size_t capacity) { cache_->SetCapacity(capacity); }
+
+  void ValidateLRUInvariants() {
+    LRUHandle* lru;
+    LRUHandle* lru_low_pri;
+    LRUHandle* lru_bottom_pri;
+    cache_->TEST_GetLRUList(&lru, &lru_low_pri, &lru_bottom_pri);
+    bool in_low = (lru == lru_bottom_pri);
+    bool in_high = (lru == lru_low_pri);
+    if (in_high) {
+      in_low = false;
+    }
+    for (LRUHandle* iter = lru->next; iter != lru; iter = iter->next) {
+      ASSERT_EQ(in_high, iter->InHighPriPool());
+      ASSERT_EQ(in_low, iter->InLowPriPool());
+      if (iter == lru_bottom_pri) {
+        ASSERT_FALSE(in_low);
+        ASSERT_FALSE(in_high);
+        in_low = true;
+      }
+      if (iter == lru_low_pri) {
+        ASSERT_TRUE(in_low);
+        ASSERT_FALSE(in_high);
+        in_low = false;
+        in_high = true;
+      }
+    }
+    ASSERT_FALSE(in_low);
+    ASSERT_TRUE(in_high);
   }
 
   void Insert(char key, Cache::Priority priority = Cache::Priority::LOW) {
@@ -367,6 +412,90 @@ TEST_F(LRUCacheTest, EntriesWithPriority) {
   // Bottom-pri entries will be inserted to head of high-pri pool after lookup.
   ASSERT_TRUE(Lookup("m"));
   ValidateLRUList({"x", "y", "g", "z", "d", "m"}, 2, 2, 2);
+}
+
+TEST_F(LRUCacheTest, SetCapacityMaintainPoolSize) {
+  // Allocate 8 entries to high-pri pool and 2 to low-pri pool.
+  NewCache(10, /* high_pri_pool_ratio */ 0.8, /* low_pri_pool_ratio */ 0.2);
+
+  Insert("l0", Cache::Priority::LOW);
+  Insert("l1", Cache::Priority::LOW);
+  for (int i = 0; i < 8; i++) {
+    Insert("h" + std::to_string(i), Cache::Priority::HIGH);
+  }
+  ValidateLRUList({"l0", "l1", "h0", "h1", "h2", "h3", "h4", "h5", "h6", "h7"},
+                  8, 2, 0);
+
+  // Shrink capacity from 10 to 8 (high_pri_pool_capacity = 6,
+  // low_pri_pool_capacity = 1). EvictFromLRU evicts l0 and l1, and
+  // MaintainPoolSize must overflow h0 and h1 out of the high-pri pool so that
+  // subsequent low-pri insertions do not corrupt pool accounting.
+  SetCapacity(8);
+  ValidateLRUList({"h0", "h1", "h2", "h3", "h4", "h5", "h6", "h7"}, 6, 1, 1);
+
+  // Release a newly inserted low-pri entry (exercises LRUCacheShard::Release ->
+  // LRU_Insert low-pri path).
+  LRUHandle* handle = InsertPinned("l2", Cache::Priority::LOW);
+  ASSERT_NE(handle, nullptr);
+  Release(handle);
+  ValidateLRUList({"h1", "l2", "h2", "h3", "h4", "h5", "h6", "h7"}, 6, 1, 1);
+
+  // Another low-pri insertion and lookup should preserve all pool invariants.
+  Insert("l3", Cache::Priority::LOW);
+  ValidateLRUList({"l2", "l3", "h2", "h3", "h4", "h5", "h6", "h7"}, 6, 1, 1);
+  ASSERT_TRUE(Lookup("l2"));
+  ValidateLRUList({"l3", "h2", "h3", "h4", "h5", "h6", "h7", "l2"}, 6, 1, 1);
+
+  // Shrinking to 0 and growing back should also remain valid.
+  SetCapacity(0);
+  ValidateLRUList({}, 0, 0, 0);
+  SetCapacity(10);
+  Insert("a", Cache::Priority::LOW);
+  Insert("b", Cache::Priority::HIGH);
+  ValidateLRUList({"a", "b"}, 1, 1, 0);
+}
+
+TEST_F(LRUCacheTest, SetCapacityAndPriorityPoolsStress) {
+  NewCache(100, /* high_pri_pool_ratio */ 0.8, /* low_pri_pool_ratio */ 0.2);
+  Random rnd(301);
+  std::vector<LRUHandle*> pinned;
+  const Cache::Priority priorities[] = {
+      Cache::Priority::HIGH, Cache::Priority::LOW, Cache::Priority::BOTTOM};
+  const size_t charges[] = {1, 2, 4, 8};
+  const size_t capacities[] = {0, 20, 40, 60, 80, 100};
+
+  for (int step = 0; step < 4000; step++) {
+    uint32_t op = rnd.Uniform(100);
+    if (op < 55) {
+      std::string key = "k" + std::to_string(rnd.Uniform(80));
+      Cache::Priority pri = priorities[rnd.Uniform(3)];
+      size_t charge = charges[rnd.Uniform(4)];
+      if (pinned.size() < 4 && rnd.OneIn(2)) {
+        LRUHandle* h = InsertPinned(key, pri, charge);
+        if (h != nullptr) {
+          pinned.push_back(h);
+        }
+      } else {
+        Insert(key, pri, charge);
+      }
+    } else if (op < 75 && !pinned.empty()) {
+      size_t idx = rnd.Uniform(static_cast<int>(pinned.size()));
+      Release(pinned[idx]);
+      pinned.erase(pinned.begin() + idx);
+    } else if (op < 85) {
+      Lookup("k" + std::to_string(rnd.Uniform(80)));
+    } else if (op < 92) {
+      Erase("k" + std::to_string(rnd.Uniform(80)));
+    } else {
+      SetCapacity(capacities[rnd.Uniform(6)]);
+    }
+    ValidateLRUInvariants();
+  }
+
+  for (LRUHandle* h : pinned) {
+    Release(h);
+  }
+  ValidateLRUInvariants();
 }
 
 namespace clock_cache {
