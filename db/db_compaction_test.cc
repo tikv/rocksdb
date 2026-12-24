@@ -19,6 +19,7 @@
 #include "rocksdb/concurrent_task_limiter.h"
 #include "rocksdb/experimental.h"
 #include "rocksdb/sst_file_writer.h"
+#include "table/table_builder.h"
 #include "test_util/mock_time_env.h"
 #include "test_util/sync_point.h"
 #include "test_util/testutil.h"
@@ -8008,8 +8009,13 @@ TEST_F(DBCompactionTest, TitanManualBackfillOnlyOnBottommostRewrite) {
   sync->SetCallBack("CompactionJob::ProcessKeyValueCompaction()::Processing",
                     [&](void* arg) {
                       const auto* c = static_cast<Compaction*>(arg);
+                      const auto& range = c->titan_backfill_range;
                       passes.emplace_back(c->start_level(), c->output_level(),
-                                          c->titan_manual_backfill);
+                                          range != nullptr);
+                      if (range) {
+                        EXPECT_EQ("m", range->begin);
+                        EXPECT_EQ("n", range->end);
+                      }
                     });
   sync->EnableProcessing();
   CompactRangeOptions repair;

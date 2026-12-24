@@ -19,6 +19,7 @@
 #include "monitoring/perf_context_imp.h"
 #include "monitoring/thread_status_updater.h"
 #include "monitoring/thread_status_util.h"
+#include "table/table_builder.h"
 #include "test_util/sync_point.h"
 #include "util/cast_util.h"
 #include "util/coding.h"
@@ -2034,6 +2035,15 @@ Status DBImpl::RunManualCompaction(
   assert(input_level == ColumnFamilyData::kCompactAllLevels ||
          input_level >= 0);
 
+  // Only the final bottommost rewrite may backfill. Keep the original
+  // [begin, end) across batches: manual.begin advances and SSTs can span
+  // multiple Regions. Compaction still rewrites the full selected files.
+  std::shared_ptr<const TitanBlobBackfillRange> backfill_range;
+  if (compact_range_options.titan_manual_backfill && begin && end &&
+      input_level > 0 && input_level == output_level) {
+    backfill_range = std::make_shared<TitanBlobBackfillRange>(*begin, *end);
+  }
+
   InternalKey begin_storage, end_storage;
   CompactionArg* ca = nullptr;
 
@@ -2193,12 +2203,7 @@ Status DBImpl::RunManualCompaction(
         bg_cv_.SignalAll();
         continue;
       }
-      // CompactRangeInternal requests a nonzero same-level rewrite only for
-      // the final bottommost pass. Keep extra blob reads off the path that
-      // drains L0, where overlapping files can greatly expand the input range.
-      compaction->titan_manual_backfill =
-          compact_range_options.titan_manual_backfill && begin && end &&
-          input_level > 0 && input_level == output_level;
+      compaction->titan_backfill_range = backfill_range;
       ca = new CompactionArg;
       ca->db = this;
       ca->prepicked_compaction = new PrepickedCompaction;

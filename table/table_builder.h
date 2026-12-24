@@ -99,6 +99,14 @@ struct TableReaderOptions {
   bool user_defined_timestamps_persisted;
 };
 
+// Owned user-key bounds shared by all output builders of a manual repair.
+struct TitanBlobBackfillRange {
+  TitanBlobBackfillRange(const Slice& start, const Slice& limit)
+      : begin(start.ToString()), end(limit.ToString()) {}
+  std::string begin;
+  std::string end;
+};
+
 struct TableBuilderOptions {
   TableBuilderOptions(
       const ImmutableOptions& _ioptions, const MutableCFOptions& _moptions,
@@ -155,9 +163,7 @@ struct TableBuilderOptions {
   // in the table options of the ioptions.table_factory
   bool skip_filters = false;
   const uint64_t cur_file_num;
-  // First input level of the compaction, or -1 for other builds (e.g. flush).
-  int compaction_input_level = -1;
-  bool titan_manual_backfill = false;
+  std::shared_ptr<const TitanBlobBackfillRange> titan_backfill_range;
 };
 
 // TableBuilder provides the interface used to build a Table

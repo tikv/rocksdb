@@ -15,6 +15,8 @@
 #include "util/autovector.h"
 
 namespace ROCKSDB_NAMESPACE {
+struct TitanBlobBackfillRange;
+
 // The file contains class Compaction, as well as some helper functions
 // and data structures used by the class.
 
@@ -254,7 +256,7 @@ class Compaction {
   // Was this compaction triggered manually by the client?
   bool is_manual_compaction() const { return is_manual_compaction_; }
 
-  bool titan_manual_backfill = false;
+  std::shared_ptr<const TitanBlobBackfillRange> titan_backfill_range;
 
   std::string trim_ts() const { return trim_ts_; }
 
