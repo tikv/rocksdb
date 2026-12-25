@@ -220,6 +220,17 @@ size_t LRUCacheShard::TEST_GetLRUSize() {
   return lru_size;
 }
 
+void LRUCacheShard::TEST_SimulateCorruptPoolUsage(bool high_pri,
+                                                  size_t bogus_usage) {
+  DMutexLock l(mutex_);
+  if (high_pri) {
+    high_pri_pool_usage_ = bogus_usage;
+  } else {
+    low_pri_pool_usage_ = bogus_usage;
+  }
+  MaintainPoolSize();
+}
+
 double LRUCacheShard::GetHighPriPoolRatio() {
   DMutexLock l(mutex_);
   return high_pri_pool_ratio_;
@@ -277,8 +288,8 @@ void LRUCacheShard::LRU_Insert(LRUHandle* e) {
     e->SetInHighPriPool(false);
     e->SetInLowPriPool(true);
     low_pri_pool_usage_ += e->total_charge;
-    MaintainPoolSize();
     lru_low_pri_ = e;
+    MaintainPoolSize();
   } else {
     // Insert "e" to the head of bottom-pri pool.
     e->next = lru_bottom_pri_->next;
@@ -297,10 +308,14 @@ void LRUCacheShard::LRU_Insert(LRUHandle* e) {
 }
 
 void LRUCacheShard::MaintainPoolSize() {
-  while (high_pri_pool_usage_ > high_pri_pool_capacity_) {
+  // Bound both loops by the LRU list so that corrupted pool usage accounting
+  // fails fast in Release builds instead of spinning forever while holding
+  // mutex_.
+  while (high_pri_pool_usage_ > high_pri_pool_capacity_ &&
+         lru_low_pri_->next != &lru_) {
     // Overflow last entry in high-pri pool to low-pri pool.
     lru_low_pri_ = lru_low_pri_->next;
-    assert(lru_low_pri_ != &lru_);
+    assert(lru_low_pri_->InHighPriPool());
     lru_low_pri_->SetInHighPriPool(false);
     lru_low_pri_->SetInLowPriPool(true);
     assert(high_pri_pool_usage_ >= lru_low_pri_->total_charge);
@@ -308,15 +323,37 @@ void LRUCacheShard::MaintainPoolSize() {
     low_pri_pool_usage_ += lru_low_pri_->total_charge;
   }
 
-  while (low_pri_pool_usage_ > low_pri_pool_capacity_) {
+  if (UNLIKELY(high_pri_pool_usage_ > high_pri_pool_capacity_)) {
+    CrashOnCorruptPoolUsage("high-pri");
+  }
+
+  while (low_pri_pool_usage_ > low_pri_pool_capacity_ &&
+         lru_bottom_pri_ != lru_low_pri_ && lru_bottom_pri_->next != &lru_) {
     // Overflow last entry in low-pri pool to bottom-pri pool.
     lru_bottom_pri_ = lru_bottom_pri_->next;
-    assert(lru_bottom_pri_ != &lru_);
+    assert(lru_bottom_pri_->InLowPriPool());
     lru_bottom_pri_->SetInHighPriPool(false);
     lru_bottom_pri_->SetInLowPriPool(false);
     assert(low_pri_pool_usage_ >= lru_bottom_pri_->total_charge);
     low_pri_pool_usage_ -= lru_bottom_pri_->total_charge;
   }
+
+  if (UNLIKELY(low_pri_pool_usage_ > low_pri_pool_capacity_)) {
+    CrashOnCorruptPoolUsage("low-pri");
+  }
+}
+
+void LRUCacheShard::CrashOnCorruptPoolUsage(const char* pool_name) const {
+  fprintf(stderr,
+          "rocksdb: corrupt %s pool accounting in LRUCacheShard %p; aborting. "
+          "capacity=%zu usage=%zu lru_usage=%zu high_pri_pool_usage=%zu "
+          "high_pri_pool_capacity=%g low_pri_pool_usage=%zu "
+          "low_pri_pool_capacity=%g\n",
+          pool_name, static_cast<const void*>(this), capacity_, usage_,
+          lru_usage_, high_pri_pool_usage_, high_pri_pool_capacity_,
+          low_pri_pool_usage_, low_pri_pool_capacity_);
+  fflush(stderr);
+  std::abort();
 }
 
 void LRUCacheShard::EvictFromLRU(size_t charge,
@@ -359,6 +396,7 @@ void LRUCacheShard::SetCapacity(size_t capacity) {
     high_pri_pool_capacity_ = capacity_ * high_pri_pool_ratio_;
     low_pri_pool_capacity_ = capacity_ * low_pri_pool_ratio_;
     EvictFromLRU(0, &last_reference_list);
+    MaintainPoolSize();
   }
 
   NotifyEvicted(last_reference_list);
