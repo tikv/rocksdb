@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include "db/dbformat.h"
@@ -126,6 +127,12 @@ class InternalIteratorBase : public Cleanable {
   // REQUIRES: Valid()
   // REQUIRES: PrepareValue() has been called if needed (see PrepareValue()).
   virtual TValue value() const = 0;
+
+  // Optional Titan metadata for the current entry, never part of its encoding.
+  // Zero is a known length. Return nullopt when no length is available.
+  virtual std::optional<uint32_t> GetTitanBlobRawSize() const {
+    return std::nullopt;
+  }
 
   // If an error has occurred, return it.  Else return an ok status.
   // If non-blocking IO is requested and this operation cannot be

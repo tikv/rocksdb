@@ -82,6 +82,10 @@ class IteratorWrapperBase {
     assert(Valid());
     return result_.key;
   }
+  std::optional<uint32_t> GetTitanBlobRawSize() const {
+    return iter_->GetTitanBlobRawSize();
+  }
+
   TValue value() const {
     assert(Valid());
     return iter_->value();

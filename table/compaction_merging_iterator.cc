@@ -73,6 +73,12 @@ class CompactionMergingIterator : public InternalIterator {
     return current_->key();
   }
 
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
+    return current_->type == HeapItem::ITERATOR
+               ? current_->iter.GetTitanBlobRawSize()
+               : std::nullopt;
+  }
+
   Slice value() const override {
     assert(Valid());
     if (LIKELY(current_->type == HeapItem::ITERATOR)) {

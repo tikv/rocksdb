@@ -29,6 +29,7 @@ namespace ROCKSDB_NAMESPACE {
 const std::string kPropertiesBlockName = "rocksdb.properties";
 // NB: only used with format_version >= 6
 const std::string kIndexBlockName = "rocksdb.index";
+const std::string kTitanBlobRawSizesBlockName = "TitanDB.blob_raw_sizes";
 // Old property block name for backward compatibility
 const std::string kPropertiesBlockOldName = "rocksdb.stats";
 const std::string kCompressionDictBlockName = "rocksdb.compression_dict";
@@ -187,10 +188,13 @@ void LogPropertiesCollectionError(Logger* info_log, const std::string& method,
 bool NotifyCollectTableCollectorsOnAdd(
     const Slice& key, const Slice& value, uint64_t file_size,
     const std::vector<std::unique_ptr<IntTblPropCollector>>& collectors,
-    Logger* info_log) {
+    Logger* info_log, const uint64_t* titan_blob_raw_size) {
   bool all_succeeded = true;
   for (auto& collector : collectors) {
-    Status s = collector->InternalAdd(key, value, file_size);
+    Status s = titan_blob_raw_size
+                   ? collector->InternalAddWithTitanBlobRawSize(
+                         key, value, file_size, *titan_blob_raw_size)
+                   : collector->InternalAdd(key, value, file_size);
     all_succeeded = all_succeeded && s.ok();
     if (!s.ok()) {
       LogPropertiesCollectionError(info_log, "Add" /* method */,

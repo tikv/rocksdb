@@ -2025,6 +2025,10 @@ struct CompactRangeOptions {
   // for the bottom level. This is used in manual compact for SST ingestion
   // scenario.
   bool check_range_overlap_on_bottom_level = false;
+
+  // Allow Titan manual backfill only on the final bottommost rewrite of a
+  // bounded range. Use kForce to include files created by earlier passes.
+  bool titan_manual_backfill = false;
 };
 
 // IngestExternalFileOptions is used by IngestExternalFile()
