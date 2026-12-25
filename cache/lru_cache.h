@@ -341,6 +341,10 @@ class ALIGN_AS(CACHE_LINE_SIZE) LRUCacheShard final : public CacheShardBase {
   // Not threadsafe.
   size_t TEST_GetLRUSize();
 
+  // Forces a pool usage counter out of sync with the LRU list and runs
+  // MaintainPoolSize(), for unit test purpose only.
+  void TEST_SimulateCorruptPoolUsage(bool high_pri, size_t bogus_usage);
+
   // Retrieves high pri pool ratio
   double GetHighPriPoolRatio();
 
@@ -362,6 +366,11 @@ class ALIGN_AS(CACHE_LINE_SIZE) LRUCacheShard final : public CacheShardBase {
   // Overflow the last entry in high-pri pool to low-pri pool until size of
   // high-pri pool is no larger than the size specify by high_pri_pool_pct.
   void MaintainPoolSize();
+
+  // Reports the shard's accounting state and aborts when MaintainPoolSize()
+  // exhausts a pool's LRU segment while its usage counter still exceeds
+  // capacity.
+  [[noreturn]] void CrashOnCorruptPoolUsage(const char* pool_name) const;
 
   // Free some space following strict LRU policy until enough space
   // to hold (usage_ + charge) is freed or the lru list is empty

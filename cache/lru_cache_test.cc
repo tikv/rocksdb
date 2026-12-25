@@ -5,6 +5,7 @@
 
 #include "cache/lru_cache.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -78,6 +79,10 @@ class LRUCacheTest : public testing::Test {
   }
 
   void SetCapacity(size_t capacity) { cache_->SetCapacity(capacity); }
+
+  void SimulateCorruptPoolUsage(bool high_pri, size_t bogus_usage) {
+    cache_->TEST_SimulateCorruptPoolUsage(high_pri, bogus_usage);
+  }
 
   void ValidateLRUInvariants() {
     LRUHandle* lru;
@@ -496,6 +501,22 @@ TEST_F(LRUCacheTest, SetCapacityAndPriorityPoolsStress) {
     Release(h);
   }
   ValidateLRUInvariants();
+}
+
+TEST_F(LRUCacheTest, CorruptPoolUsageAborts) {
+  NewCache(10, /* high_pri_pool_ratio */ 0.5, /* low_pri_pool_ratio */ 0.0);
+  for (char ch = 'a'; ch <= 'e'; ch++) {
+    Insert(ch, Cache::Priority::HIGH);
+  }
+  ASSERT_DEATH(SimulateCorruptPoolUsage(/* high_pri */ false, SIZE_MAX),
+               "corrupt low-pri pool accounting");
+
+  NewCache(10, /* high_pri_pool_ratio */ 0.5, /* low_pri_pool_ratio */ 0.5);
+  for (char ch = 'a'; ch <= 'e'; ch++) {
+    Insert(ch, Cache::Priority::LOW);
+  }
+  ASSERT_DEATH(SimulateCorruptPoolUsage(/* high_pri */ true, SIZE_MAX),
+               "corrupt high-pri pool accounting");
 }
 
 namespace clock_cache {
