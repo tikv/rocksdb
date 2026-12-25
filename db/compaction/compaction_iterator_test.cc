@@ -426,10 +426,18 @@ TEST_P(CompactionIteratorTest, LookupTitanSizeOnlyForRetainedIndexes) {
 
 TEST_P(CompactionIteratorTest, SkipTitanSizeForFilteredIndex) {
   FilterAllKeysCompactionFilter filter;
-  RunTest({test::KeyStr("a", 1, kTypeTitanBlobIndex)}, {"index"},
-          {test::KeyStr("a", 1, kTypeDeletion)}, {""}, kMaxSequenceNumber,
-          nullptr, &filter);
+  InitIterators({test::KeyStr("a", 1, kTypeTitanBlobIndex)}, {"index"}, {}, {},
+                kMaxSequenceNumber, kMaxSequenceNumber, nullptr, &filter);
+  c_iter_->SeekToFirst();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_OK(c_iter_->status());
+  ASSERT_EQ(test::KeyStr("a", 1, kTypeDeletion), c_iter_->key().ToString());
+  ASSERT_TRUE(c_iter_->value().empty());
+  ASSERT_FALSE(c_iter_->GetTitanBlobRawSize());
   ASSERT_EQ(0U, iter_->raw_size_lookups);
+  c_iter_->Next();
+  ASSERT_OK(c_iter_->status());
+  ASSERT_FALSE(c_iter_->Valid());
 }
 
 TEST_P(CompactionIteratorTest, SimpleRangeDeletion) {
