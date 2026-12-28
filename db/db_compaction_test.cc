@@ -19,6 +19,7 @@
 #include "rocksdb/concurrent_task_limiter.h"
 #include "rocksdb/experimental.h"
 #include "rocksdb/sst_file_writer.h"
+#include "table/table_builder.h"
 #include "test_util/mock_time_env.h"
 #include "test_util/sync_point.h"
 #include "test_util/testutil.h"
@@ -7985,6 +7986,45 @@ TEST_F(DBCompactionTest, SingleLevelUniveresal) {
   ASSERT_EQ(NumTableFilesAtLevel(0), 10);
   ASSERT_OK(db_->CompactRange(CompactRangeOptions(), nullptr, nullptr));
   ASSERT_EQ(NumTableFilesAtLevel(0), 1);
+}
+
+TEST_F(DBCompactionTest, TitanManualBackfillOnlyOnBottommostRewrite) {
+  Options options = CurrentOptions();
+  options.disable_auto_compactions = true;
+  options.level_compaction_dynamic_level_bytes = true;
+  options.num_levels = 7;
+  DestroyAndReopen(options);
+
+  ASSERT_OK(Put("a", "a"));
+  ASSERT_OK(Put("z", "z"));
+  ASSERT_OK(Flush());
+  ASSERT_OK(db_->CompactRange(CompactRangeOptions(), nullptr, nullptr));
+  ASSERT_OK(Put("m", "m"));
+  ASSERT_OK(Flush());
+  ASSERT_EQ("1,0,0,0,0,0,1", FilesPerLevel(0));
+
+  using Pass = std::tuple<int, int, bool>;
+  std::vector<Pass> passes;
+  auto* sync = SyncPoint::GetInstance();
+  sync->SetCallBack("CompactionJob::ProcessKeyValueCompaction()::Processing",
+                    [&](void* arg) {
+                      const auto* c = static_cast<Compaction*>(arg);
+                      const auto& range = c->titan_backfill_range;
+                      passes.emplace_back(c->start_level(), c->output_level(),
+                                          range != nullptr);
+                      if (range) {
+                        EXPECT_EQ("m", range->begin);
+                        EXPECT_EQ("n", range->end);
+                      }
+                    });
+  sync->EnableProcessing();
+  CompactRangeOptions repair;
+  repair.titan_manual_backfill = true;
+  repair.bottommost_level_compaction = BottommostLevelCompaction::kForce;
+  const Slice begin("m"), end("n");
+  ASSERT_OK(db_->CompactRange(repair, &begin, &end));
+  sync->DisableProcessing();
+  ASSERT_EQ((std::vector<Pass>{{0, 6, false}, {6, 6, true}}), passes);
 }
 
 TEST_F(DBCompactionTest, SingleOverlappingNonL0BottommostManualCompaction) {

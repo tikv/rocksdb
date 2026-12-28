@@ -407,7 +407,13 @@ Status CompactionOutputs::AddToOutput(
   if (!s.ok()) {
     return s;
   }
-  builder_->Add(key, value);
+  // Look up the size only for retained Titan indexes. The ordinary Add
+  // path lets Titan backfill a missing length when configured.
+  if (auto raw_size = c_iter.GetTitanBlobRawSize()) {
+    builder_->AddWithTitanBlobRawSize(key, value, *raw_size);
+  } else {
+    builder_->Add(key, value);
+  }
 
   stats_.num_output_records++;
   current_output_file_size_ = builder_->EstimatedFileSize();

@@ -29,6 +29,7 @@ class Slice;
 class Arena;
 struct ReadOptions;
 struct TableProperties;
+struct BlockContents;
 class GetContext;
 class MultiGetContext;
 
@@ -114,6 +115,12 @@ class TableReader {
   virtual void SetupForCompaction() = 0;
 
   virtual std::shared_ptr<const TableProperties> GetTableProperties() const = 0;
+
+  virtual bool HasTitanBlobRawSizes() const { return false; }
+  virtual Status ReadTitanBlobRawSizes(const ReadOptions&,
+                                       BlockContents*) const {
+    return Status::NotSupported();
+  }
 
   // Prepare work that can be done before the real Get()
   virtual void Prepare(const Slice& /*target*/) {}

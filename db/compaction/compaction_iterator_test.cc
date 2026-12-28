@@ -143,6 +143,12 @@ class LoggingForwardVectorIterator : public VectorIterator {
     return VectorIterator::value();
   }
 
+  std::optional<uint32_t> GetTitanBlobRawSize() const override {
+    ++raw_size_lookups;
+    return value().size();
+  }
+
+  mutable size_t raw_size_lookups = 0;
   std::vector<Action> log;
 };
 
@@ -387,6 +393,48 @@ TEST_P(CompactionIteratorTest, CorruptionAfterSingleDeletion) {
   c_iter_->Next();
   ASSERT_TRUE(c_iter_->Valid());
   ASSERT_EQ(test::KeyStr("b", 10, kTypeValue), c_iter_->key().ToString());
+  c_iter_->Next();
+  ASSERT_OK(c_iter_->status());
+  ASSERT_FALSE(c_iter_->Valid());
+}
+
+TEST_P(CompactionIteratorTest, LookupTitanSizeOnlyForRetainedIndexes) {
+  // Keep the uncommitted and latest committed versions of a. Drop the older
+  // version and the index covered by the range deletion.
+  InitIterators({test::KeyStr("a", 5, kTypeTitanBlobIndex),
+                 test::KeyStr("a", 4, kTypeTitanBlobIndex),
+                 test::KeyStr("a", 3, kTypeTitanBlobIndex),
+                 test::KeyStr("b", 2, kTypeTitanBlobIndex),
+                 test::KeyStr("d", 1, kTypeValue)},
+                {"first", "second", "old", "deleted", "inline"},
+                {test::KeyStr("b", 3, kTypeRangeDeletion)}, {"c"}, 5, 4);
+  c_iter_->SeekToFirst();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_EQ(0U, iter_->raw_size_lookups);
+  ASSERT_EQ(5U, c_iter_->GetTitanBlobRawSize());
+  c_iter_->Next();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_EQ(6U, c_iter_->GetTitanBlobRawSize());
+  c_iter_->Next();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_FALSE(c_iter_->GetTitanBlobRawSize());
+  c_iter_->Next();
+  ASSERT_OK(c_iter_->status());
+  ASSERT_FALSE(c_iter_->Valid());
+  ASSERT_EQ(2U, iter_->raw_size_lookups);
+}
+
+TEST_P(CompactionIteratorTest, SkipTitanSizeForFilteredIndex) {
+  FilterAllKeysCompactionFilter filter;
+  InitIterators({test::KeyStr("a", 1, kTypeTitanBlobIndex)}, {"index"}, {}, {},
+                kMaxSequenceNumber, kMaxSequenceNumber, nullptr, &filter);
+  c_iter_->SeekToFirst();
+  ASSERT_TRUE(c_iter_->Valid());
+  ASSERT_OK(c_iter_->status());
+  ASSERT_EQ(test::KeyStr("a", 1, kTypeDeletion), c_iter_->key().ToString());
+  ASSERT_TRUE(c_iter_->value().empty());
+  ASSERT_FALSE(c_iter_->GetTitanBlobRawSize());
+  ASSERT_EQ(0U, iter_->raw_size_lookups);
   c_iter_->Next();
   ASSERT_OK(c_iter_->status());
   ASSERT_FALSE(c_iter_->Valid());

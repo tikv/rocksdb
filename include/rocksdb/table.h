@@ -41,6 +41,11 @@ struct TableBuilderOptions;
 class TableBuilder;
 class TableFactory;
 class TableReader;
+class Arena;
+class InternalKeyComparator;
+struct TableProperties;
+template <class TValue>
+class InternalIteratorBase;
 class WritableFileWriter;
 struct ConfigOptions;
 struct EnvOptions;
@@ -887,6 +892,15 @@ class TableFactory : public Customizable {
       std::unique_ptr<RandomAccessFileReader>&& file, uint64_t file_size,
       std::unique_ptr<TableReader>* table_reader,
       bool prefetch_index_and_filter_in_cache) const = 0;
+
+  // Optional per-file compaction metadata adapter. Ownership of input transfers
+  // to the returned iterator; arena allocation follows
+  // TableReader::NewIterator.
+  virtual InternalIteratorBase<Slice>* WrapCompactionIterator(
+      InternalIteratorBase<Slice>* input, const TableReader&,
+      const ReadOptions&, Arena*) const {
+    return input;
+  }
 
   // Return a table builder to write to a file for this table type.
   //

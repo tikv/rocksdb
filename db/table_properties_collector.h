@@ -21,6 +21,7 @@ class IntTblPropCollector {
  public:
   virtual ~IntTblPropCollector() {}
   virtual Status Finish(UserCollectedProperties* properties) = 0;
+  virtual std::string FinishTitanBlobRawSizes() { return {}; }
 
   virtual const char* Name() const = 0;
 
@@ -28,6 +29,12 @@ class IntTblPropCollector {
   // @params value  the value that is inserted into the table.
   virtual Status InternalAdd(const Slice& key, const Slice& value,
                              uint64_t file_size) = 0;
+  virtual Status InternalAddWithTitanBlobRawSize(const Slice& key,
+                                                 const Slice& value,
+                                                 uint64_t file_size,
+                                                 uint64_t /*raw_size*/) {
+    return InternalAdd(key, value, file_size);
+  }
 
   virtual void BlockAdd(uint64_t block_uncomp_bytes,
                         uint64_t block_compressed_bytes_fast,
@@ -65,9 +72,15 @@ class UserKeyTablePropertiesCollector : public IntTblPropCollector {
       : collector_(collector) {}
 
   virtual ~UserKeyTablePropertiesCollector() {}
+  std::string FinishTitanBlobRawSizes() override {
+    return collector_->FinishTitanBlobRawSizes();
+  }
 
   virtual Status InternalAdd(const Slice& key, const Slice& value,
                              uint64_t file_size) override;
+  Status InternalAddWithTitanBlobRawSize(const Slice& key, const Slice& value,
+                                         uint64_t file_size,
+                                         uint64_t raw_size) override;
 
   virtual void BlockAdd(uint64_t block_uncomp_bytes,
                         uint64_t block_compressed_bytes_fast,

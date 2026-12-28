@@ -196,6 +196,9 @@ class BlockBasedTable : public TableReader {
   void SetupForCompaction() override;
 
   std::shared_ptr<const TableProperties> GetTableProperties() const override;
+  bool HasTitanBlobRawSizes() const override;
+  Status ReadTitanBlobRawSizes(const ReadOptions& ro,
+                               BlockContents* out) const override;
 
   size_t ApproximateMemoryUsage() const override;
 
@@ -605,6 +608,7 @@ struct BlockBasedTable::Rep {
   FilterType filter_type;
   BlockHandle filter_handle;
   BlockHandle compression_dict_handle;
+  BlockHandle titan_blob_raw_sizes = BlockHandle::NullBlockHandle();
 
   std::shared_ptr<const TableProperties> table_properties;
   BlockHandle index_handle;

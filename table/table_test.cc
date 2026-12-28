@@ -374,6 +374,10 @@ class TableConstructor : public Constructor {
         std::move(sink), "" /* don't care */, FileOptions()));
     std::unique_ptr<TableBuilder> builder;
     IntTblPropCollectorFactories int_tbl_prop_collector_factories;
+    for (const auto& factory : options.table_properties_collector_factories) {
+      int_tbl_prop_collector_factories.emplace_back(
+          new UserKeyTablePropertiesCollectorFactory(factory));
+    }
 
     if (largest_seqno_ != 0) {
       // Pretend that it's an external file written by SstFileWriter.
@@ -1851,6 +1855,60 @@ TEST_P(BlockBasedTableTest, BlockBasedTableProperties2) {
     ASSERT_EQ("", props.filter_policy_name);  // no filter policy is used
     c.ResetTableReader();
   }
+}
+
+TEST_P(BlockBasedTableTest, TitanBlobRawSizesMetaBlock) {
+  class Collector : public DummyPropertiesCollector {
+   public:
+    std::string FinishTitanBlobRawSizes() override { return kDummyValue; }
+  };
+  class Factory : public DummyPropertiesCollectorFactory1 {
+   public:
+    TablePropertiesCollector* CreateTablePropertiesCollector(Context) override {
+      return new Collector();
+    }
+  };
+
+  Options options;
+  auto table_options = GetBlockBasedTableOptions();
+  options.table_factory.reset(NewBlockBasedTableFactory(table_options));
+  options.table_properties_collector_factories.push_back(
+      std::make_shared<Factory>());
+  const ImmutableOptions ioptions(options);
+  const MutableCFOptions moptions(options);
+  InternalKeyComparator comparator(options.comparator);
+  TableConstructor c(options.comparator, true /* convert_to_internal_key */);
+  std::vector<std::string> keys;
+  stl_wrappers::KVMap kvmap;
+  c.Add("key", "value");
+  c.Finish(options, ioptions, moptions, table_options, comparator, &keys,
+           &kvmap);
+
+  const ReadOptions ro;
+  const auto caller = TableReaderCaller::kUserVerifyChecksum;
+  auto* reader = c.GetTableReader();
+  ASSERT_TRUE(reader->HasTitanBlobRawSizes());
+  auto props = reader->GetTableProperties();
+  ASSERT_EQ(
+      0U, props->user_collected_properties.count(kTitanBlobRawSizesBlockName));
+  auto& file = c.TEST_GetSink()->contents_;
+  const auto offset = file.find(kDummyValue);
+  ASSERT_NE(std::string::npos, offset);
+  ASSERT_LE(offset + kDummyValue.size() + BlockBasedTable::kBlockTrailerSize,
+            props->tail_start_offset);
+  BlockContents block;
+  ASSERT_OK(reader->ReadTitanBlobRawSizes(ro, &block));
+  ASSERT_EQ(kDummyValue, block.data.ToString());
+  ASSERT_OK(reader->VerifyChecksum(ro, caller));
+
+  // Opening the table does not require the payload. Both explicit reads and
+  // full-file verification must still check its checksum.
+  c.ResetTableReader();
+  file[offset] ^= 1;
+  ASSERT_OK(c.Reopen(ioptions, moptions));
+  reader = c.GetTableReader();
+  ASSERT_TRUE(reader->ReadTitanBlobRawSizes(ro, &block).IsCorruption());
+  ASSERT_TRUE(reader->VerifyChecksum(ro, caller).IsCorruption());
 }
 
 TEST_P(BlockBasedTableTest, RangeDelBlock) {
