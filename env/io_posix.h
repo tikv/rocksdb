@@ -141,7 +141,8 @@ inline void UpdateResult(struct io_uring_cqe* cqe, const std::string& file_name,
   read_again = false;
   if (cqe->res < 0) {
     req->result = Slice(req->scratch, 0);
-    req->status = IOError("Req failed", file_name, cqe->res);
+    // A failed completion carries -errno, but IOError expects errno.
+    req->status = IOError("Req failed", file_name, -cqe->res);
   } else {
     bytes_read = static_cast<size_t>(cqe->res);
     TEST_SYNC_POINT_CALLBACK("UpdateResults::io_uring_result", &bytes_read);
@@ -294,7 +295,10 @@ const unsigned int kIoUringDepth = 256;
 
 inline void DeleteIOUring(void* p) {
   struct io_uring* iu = static_cast<struct io_uring*>(p);
-  delete iu;
+  if (iu != nullptr) {
+    io_uring_queue_exit(iu);
+    delete iu;
+  }
 }
 
 inline struct io_uring* CreateIOUring() {
